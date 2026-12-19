@@ -179,7 +179,7 @@ J4 逐脚 `32K/SQW/SCL/SDA/3V3/GND`；D1 `5V/DIN/GND`；J7 `5V IN/GND`；板名 
 - 原理图 P1：11 器件、12 网络；`sch drc` passed。
 - PCB：`pcb drc` passed，0 违规；63 段走线，0 过孔；双面 GND 铺铜。
 - 板框 3419 × 2741 mil（86.84 × 69.62 mm），器件外框 0 重叠。
-- 硬件–固件对表：`I2C_SDA 8 / I2C_SCL 7 / LED_PIN 6 / MP3_UART_RX 10 / MP3_UART_TX 3 / PIR_PIN 4 / LDR_PIN 1` 全部一致。
+- 硬件–固件对表（设计值）：`I2C_SDA 8 / I2C_SCL 7 / LED_PIN 6 / MP3_UART_RX 10 / MP3_UART_TX 3 / PIR_PIN 4 / LDR_PIN 1`；仓库当前 `src/main.cpp` 为旧版接线验证版（`LDR_PIN 5`、未限流），照 V1.1 PCB 打样时请把 `LDR_PIN` 改回 `1`（详见根目录 README「固件版本说明」）。
 - 交付图：`schematic_P1.svg`、`pcb_layout.svg`、`pcb_top.png`、`assembly.png`。
 
 ## 10. 遗留与已知问题

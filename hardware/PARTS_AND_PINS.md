@@ -177,5 +177,5 @@
 
 - 原理图 P1：11 器件、12 网络、0 单脚网络告警；`sch drc` passed。
 - PCB：`pcb drc` passed，0 违规；器件外框 0 重叠；`J1:10 → R1:2`（LUX）连通 PASS（1227 mil，2 段，0 过孔）。
-- 实板打样版本与固件一致：`src/main.cpp` 的宏 `I2C_SDA 8 / I2C_SCL 7 / LED_PIN 6 / MP3_UART_RX 10 / MP3_UART_TX 3 / PIR_PIN 4 / LDR_PIN 1` 与本表逐项相同。
+- 硬件设计按 `I2C_SDA 8 / I2C_SCL 7 / LED_PIN 6 / MP3_UART_RX 10 / MP3_UART_TX 3 / PIR_PIN 4 / LDR_PIN 1` 对表；仓库当前 `src/main.cpp` 为旧版接线验证版（`LDR_PIN 5`），使用 V1.1 PCB 时请把 `LDR_PIN` 改为 `1`（详见根目录 README「固件版本说明」）。
 - 已知问题：J3.2 接地对应模块 15 脚 USB- 而非 10 脚 GND（见 `README.md` 勘误）；板面丝印版本文字仍为 V1.0。

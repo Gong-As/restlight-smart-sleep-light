@@ -26,7 +26,7 @@
 - **睡眠评分（0–100）**：`100 − 体动扣分（每 10 次扣 3，上限 40）− 起夜扣分（每次 5，上限 25）− 时长偏差扣分（理想 420–480 分钟，每偏差 30 分钟扣 5，上限 35）`；
   等级：≥85 优秀 / ≥70 良好 / ≥55 一般 / 其余较差（会话进行中不扣时长分）
 - **数据掉电不丢**：起夜记录（环形缓冲最多 60 条，30 秒去抖防重复）与睡眠会话统计存于 NVS 内部闪存，减少擦写（60 秒脏写落盘）
-- **光敏可选**：光敏分压接 GPIO1（ADC1）；未焊光敏时默认 `LDR_DEMO_BYPASS 1` 只靠 PIR 触发，焊好后改 `0`
+- **光敏可选（当前固件按旧版接线，LDR=GPIO5）**：起夜判断为 `analogRead(LDR_PIN) < 1500`；GPIO5 属 ADC2、与 Wi-Fi 共用，AP 模式下读数可能失败/恒 0，等效于主要靠 PIR 触发。V1.1 PCB 的光敏已改到 GPIO1，见文末「固件版本说明」
 
 ## 硬件设计（PCB / 原理图 / 外壳）
 
@@ -59,16 +59,16 @@
 | --- | --- | --- | --- |
 | I²C SDA | **8** | pin 4 | OLED + DS3231 共用 |
 | I²C SCL | **7** | pin 3 | OLED + DS3231 共用 |
-| WS2812B DIN | **6** | pin 2 | 灯带 12 颗，亮度 128 |
+| WS2812B DIN | **6** | pin 2 | 灯带 12 颗（当前固件不限流，注意亮白电流） |
 | PIR OUT | **4** | pin 13 | 上升沿计体动 / 起夜触发 |
-| 光敏 LUX | **1** | pin 10 | ADC1_CH1；分压 3V3→光敏→GPIO1→10K→GND |
+| 光敏 LUX | **5** | pin 1 | 旧版接线；ADC2 与 Wi-Fi 共用（V1.1 PCB 走 GPIO1 / pin 10） |
 | DFPlayer TX（UART1 TX） | **3** | pin 12 | → DFPlayer 2 脚 RX（网络 `MP3_TX`） |
 | DFPlayer RX（UART1 RX） | **10** | pin 6 | ← DFPlayer 3 脚 TX（网络 `MP3_RX`） |
 | 3V3 / 5V / GND | — | pin 14 / 16 / 15 | 3.3V 由 Super Mini 板载 LDO 产生 |
 
-- 显示驱动：SSD1315 128×64 I²C（`U8G2_SSD1315_128X64_NONAME_F_HW_I2C`，显式指定 SCL=7 / SDA=8）
+- 显示驱动：SSD1315 128×64 I²C（`U8G2_SSD1315_128X64_NONAME_F_HW_I2C` 默认构造，`setup()` 中 `Wire.begin(8, 7)` 指定引脚）
 - 音频：兼容版 DFPlayer Mini，**无 ACK 模式**（`begin(serial, false, false)`），不依赖 `readFileCounts()`
-- GPIO5 未使用：ESP32-C3 的 ADC2 只有 GPIO5 且与 Wi-Fi 冲突，光敏因此改接 GPIO1
+- 当前固件未使用 GPIO1：GPIO5 属 ADC2、与 Wi-Fi 冲突，V1.1 PCB 因此把光敏改到 GPIO1，详见文末说明
 
 ## 目录结构
 
@@ -136,8 +136,8 @@ pio device monitor                       # 串口监视器 115200
 | --- | --- | --- |
 | `ssid` / `password` | `"RestLight"` / `"12345678"` | SoftAP 热点名与密码 |
 | `LED_COUNT` | `12` | WS2812B 灯珠数量 |
-| `LDR_DEMO_BYPASS` | `1` | 1=忽略光照只靠 PIR（光敏未焊的演示模式）；焊好光敏后改 `0` |
-| `LUX_NIGHT_TH` | `1500` | 光照低于此值判为天黑 |
+| `LDR_PIN` | `5` | 光敏 ADC 引脚（旧版接线；V1.1 PCB 为 GPIO1） |
+| 光敏阈值（代码内） | `1500` | `lightVal < 1500` 判为天黑 |
 | `autoSleepH/M`、`autoWakeH/M` | 22:00 / 07:00 | 定时自动切换默认值（网页可改） |
 | `SLEEP_TO_NIGHT_MS` | 5 分钟 | 助眠自动转守夜（按歌曲长度可调） |
 | `NIGHT_LIGHT_MS` | 5000 | 起夜柔白点亮时长 |
@@ -150,6 +150,18 @@ pio device monitor                       # 串口监视器 115200
 - 本项目是 Wi-Fi SoftAP + WebServer 方案，**不使用蓝牙**。
 - DFPlayer 为兼容版时不存在 ACK 应答，固件按无 ACK 方式工作，状态以屏幕 `CMD:` / 网页显示与实际声音为准。
 - 硬件 V1.1 的丝印版本文字、J3.2 接地勘误、外壳开窗估算位置、未随仓库导出 Gerber 等，详见 [`hardware/README.md`](hardware/README.md) 与 [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md)。
+
+## 固件版本说明（与 V1.1 PCB 的差异）
+
+当前仓库的 `src/main.cpp` 是**在旧版接线（光敏 → GPIO5）上验证稳定**的版本，与 `hardware/` 中 V1.1 PCB 存在两处差异：
+
+| 项目 | 当前 `src/main.cpp` | V1.1 PCB / 原理图 |
+| --- | --- | --- |
+| 光敏引脚 | `LDR_PIN 5`（GPIO5） | `LUX` 接 GPIO1（J1.10） |
+| 灯带限流 | 不限流（满亮） | 5V 走线仅 20 mil，建议 `strip.setBrightness(128)` 限流 |
+
+- **照 `hardware/` 打样 V1.1 PCB**：请把 `LDR_PIN` 改为 `1`（否则读的是未接的 GPIO5），灯带建议按需加 `strip.setBrightness(128)`。
+- **旧版接线（光敏在 GPIO5）**：当前固件可直接使用。
 
 ## 许可证
 

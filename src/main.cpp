@@ -20,11 +20,7 @@
 #define MP3_UART_TX 3   // UART1 TX → 接 DFPlayer 的 RX
 HardwareSerial mp3Serial(1);   // ESP32-C3 的 UART1，可映射到任意 GPIO
 #define PIR_PIN 4
-// 光敏必须接 ADC1（GPIO0~GPIO4）。GPIO5 属于 ADC2，与 WiFi 共用，
-// WiFi 开启（本项目全程 AP 模式）时读取会失败、常见恒为 0 —— 那就永远判成"天黑"。
-#define LDR_PIN 1
-#define LUX_NIGHT_TH 1500   // 光照低于此值判为天黑（LDR 上拉，越暗读数越小）
-#define LDR_DEMO_BYPASS 1   // 1=忽略光照条件（光敏未焊时的演示模式）；焊好光敏后改 0
+#define LDR_PIN 5 // 光敏电阻模拟引脚（PCB 之前版本，接 GPIO5）
 
 // --- 定时自动切换（可在网页上改，也可改这里的默认值）---
 int autoSleepH = 22;   // 晚上 22:00 自动进助眠
@@ -39,10 +35,8 @@ const char* password = "12345678";
 WebServer server(80);
 
 // --- 硬件对象 ---
-// SSD1315 专用驱动，硬件I2C
-// 必须显式传 SCL/SDA：否则 u8g2.begin() 会调用无参 Wire.begin()，
-// 把引脚重置为 ESP32-C3 默认的 SDA=8/SCL=9（板上 SCL 实际接 GPIO7），OLED 不亮。
-U8G2_SSD1315_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE, I2C_SCL, I2C_SDA);
+// SSD1315 专用驱动，硬件I2C（PCB 之前版本构造，引脚由 setup 里 Wire.begin(8,7) 指定）
+U8G2_SSD1315_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
 Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);
 DFRobotDFPlayerMini myDFPlayer;
 RTC_DS3231 rtc; // 时钟对象
@@ -1221,10 +1215,6 @@ void handleStatus() {
 void setup() {
   // ===== 上电：绿色呼吸一次，表示正在启动（取代红闪自检）=====
   strip.begin();
-  // 灯带取电保护：12 颗 WS2812B 全白满载约 720mA，而板上 +5V 走线仅 20mil，
-  // 且与 ESP32/OLED 共网。限制到 128/255(~50%) 把峰值电流压到 ~360mA，
-  // 避免细走线发热、5V 被拉低导致 ESP32 复位。床头助眠灯 50% 亮度已足够。
-  strip.setBrightness(128);
   strip.show();
   bootBreath(0, 255, 80, 1, 1400);   // 柔绿呼吸 1 次，约 1.4s
 
@@ -1319,10 +1309,7 @@ void loop() {
 
     if (!nightLightOn) {
       int lightVal = analogRead(LDR_PIN);
-      // 演示模式（LDR_DEMO_BYPASS=1）：光敏还没焊，忽略光照只靠 PIR 触发，
-      // 否则浮空读数乱跳会让演示变成抽奖。焊好光敏后把宏改成 0 恢复双条件判断。
-      bool isDark = LDR_DEMO_BYPASS ? true : (lightVal < LUX_NIGHT_TH);
-      if (!nightCooling && isDark && digitalRead(PIR_PIN) == HIGH) {
+      if (!nightCooling && lightVal < 1500 && digitalRead(PIR_PIN) == HIGH) {
         nightLightOn = true;
         nightLightStart = millis();
         recordNightEvent();   // 记录本次起夜（带时间戳，写入 NVS）

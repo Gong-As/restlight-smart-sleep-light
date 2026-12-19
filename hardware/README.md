@@ -1,5 +1,7 @@
 # restlight-smart-sleep-light 硬件设计（V1.1）
 
+> ⚠️ **固件版本提示**：仓库当前 `src/main.cpp` 为旧版接线验证版（`LDR_PIN=5`、灯带未限流、U8g2 默认构造）。V1.1 PCB 的光敏接 **GPIO1（J1.10）**；照本 PCB 打样时请把 `LDR_PIN` 改为 `1`，并按需给灯带加 `strip.setBrightness(128)` 限流。详见根目录 README「固件版本说明」。
+
 基于 [src/main.cpp](../src/main.cpp) 引脚定义设计的 **模块插座底板**（不焊裸芯片，全部现成模块用 2.54mm 排母/排针插接），
 使用嘉立创 EDA Pro 绘制。V1.1 是适配 **ESP32-C3 Super Mini** 的最终版（V1.0 按 DevKitM-1 2×15 画的那版已作废）。
 
@@ -81,7 +83,7 @@
 - 焊盘 x=2547 / 2647 / 2747 / 2847 mil，y=2639mil（横向一排，屏体向上覆盖板中央）：
   `1=GND  2=+3V3  3=SCL  4=SDA`。
 - 模块外形约 35.5 × 33 mm，占位 x≈2001…3399、y≈1419…2741mil，区域内无其它器件。
-- 该 OLED 为 **SSD1315** 驱动（寄存器兼容 SSD1306，但初始化时序不同），固件用 `U8G2_SSD1315_128X64_NONAME_F_HW_I2C` 并显式传入 `I2C_SCL=7, I2C_SDA=8`（否则 U8g2 会重置到默认 8/9，屏不亮）。
+- 该 OLED 为 **SSD1315** 驱动（寄存器兼容 SSD1306，但初始化时序不同），固件用 `U8G2_SSD1315_128X64_NONAME_F_HW_I2C` 默认构造，并在 `setup()` 中调用 `Wire.begin(I2C_SDA=8, I2C_SCL=7)` 指定引脚。
 - 板上该座旁**未印引脚名丝印**，插装前请核对模块自带丝印是否为 `GND / VCC / SCL / SDA`，顺序不同请勿直插。
 
 ### J4 — DS3231 RTC 座（1×6 母座，纵向）
