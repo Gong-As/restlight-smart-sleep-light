@@ -1,0 +1,21 @@
+# PlatformIO 构建产物与依赖缓存
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# VS Code / 本地助手配置（含本机绝对路径，不适合公开）
+.vscode/
+.workbuddy/
+*.code-workspace
+
+# 编译产物与系统文件
+*.o
+*.a
+*.elf
+*.bin
+*.map
+*.d
+*.pyc
+__pycache__/
+.DS_Store
+Thumbs.db
