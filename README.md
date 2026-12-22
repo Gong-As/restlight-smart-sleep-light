@@ -1,99 +1,105 @@
-# restlight-smart-sleep-light
+# RestLight — Smart Sleep Companion
 
-**RestLight · 智能睡眠管家 / 智能助眠灯** —— 一个基于 **ESP32-C3** 的床头睡眠灯项目（毕业设计）。
+> An ESP32-C3-based bedside smart sleep lamp with a non-blocking state machine, local web control, sensor logging and a rule-based sleep score. Full hardware (schematic, PCB, 3D enclosure) and a 29-entry debugging log included.
 
-手机连接灯发出的 Wi-Fi 热点后，用浏览器即可切换助眠 / 唤醒 / 起夜守夜模式、设置定时、查看睡眠评分与起夜记录；
-板载 OLED 显示时间、日期问候与当前模式，WS2812B 灯带随模式律动，DFPlayer Mini 播放助眠曲与唤醒曲，PIR 检测起夜和睡眠体动。
+[中文文档](README_CN.md) · [Hardware docs](hardware/README.md) · [Troubleshooting log](DEBUG_LOG.md)
 
-> 仓库名 `restlight-smart-sleep-light`；固件内热点名 / 网页标题仍为 `RestLight`。
+**RestLight** is a bedside sleep lamp built around the **ESP32-C3**, developed as a final-year project. Connect your phone to the lamp's Wi-Fi hotspot and use a browser to switch between sleep / wake / night-watch modes, set schedules, and review sleep scores and night-waking records. An onboard OLED shows time, date and current mode; a WS2812B strip animates each mode; a DFPlayer Mini plays sleep and wake audio; and a PIR sensor detects night waking and body movement.
 
-## 功能特性
+> The repository is named `restlight-smart-sleep-light`; the firmware hotspot name and web title remain `RestLight`.
 
-- **三种灯光模式 + 待机**
-  - 助眠：暖橙 4 秒慢呼吸，DFPlayer 播放 `0001.mp3`《答案》；5 分钟后自动转入守夜监控
-  - 唤醒：暖白流光追逐（亮点沿灯带跑），播放 `0002.mp3`《Love Story》
-  - 起夜：守夜状态下 PIR 检测到人，柔白 1.8 秒呼吸点亮 5 秒后自动熄灭（20 秒冷却防连击）
-  - 待机：灯带熄灭
-- **定时自动切换**：DS3231 提供时钟，默认 22:00 自动进助眠、07:00 自动进唤醒，可在网页上修改；`dayKey` 防同一天重复触发
-- **上电呼吸自检**：开机柔绿呼吸 1 次；Wi-Fi 热点启动成功绿呼吸 2 次、失败红呼吸 3 次（不再用闪烁）
-- **OLED 显示**（1.3 寸 128×64，SSD1315，U8g2）：大号时间 + 秒、日期/星期、时段问候、模式大字与指示条、连接数点阵
-- **内嵌 Web 控制台**（深色渐变卡片风，无外网依赖，不引任何 CDN）：
-  - 时钟 + 日期 + 问候 + 一键校时
-  - 定时设置（助眠/唤醒 时:分）
-  - 睡眠质量分析：评分环、等级、三项统计（体动 / 起夜 / 时长）、按小时体动柱状图
-  - 本夜起夜记录：最近 12 小时（跨零点自动衔接）的按小时柱状图
-  - 模式按钮：助眠 / 唤醒 / 起夜监控 / 关闭
-- **睡眠评分（0–100）**：`100 − 体动扣分（每 10 次扣 3，上限 40）− 起夜扣分（每次 5，上限 25）− 时长偏差扣分（理想 420–480 分钟，每偏差 30 分钟扣 5，上限 35）`；
-  等级：≥85 优秀 / ≥70 良好 / ≥55 一般 / 其余较差（会话进行中不扣时长分）
-- **数据掉电不丢**：起夜记录（环形缓冲最多 60 条，30 秒去抖防重复）与睡眠会话统计存于 NVS 内部闪存，减少擦写（60 秒脏写落盘）
-- **光敏可选（当前固件按旧版接线，LDR=GPIO5）**：起夜判断为 `analogRead(LDR_PIN) < 1500`；GPIO5 属 ADC2、与 Wi-Fi 共用，AP 模式下读数可能失败/恒 0，等效于主要靠 PIR 触发。V1.1 PCB 的光敏已改到 GPIO1，见文末「固件版本说明」
+### Why this project stands out
 
-## 硬件设计（PCB / 原理图 / 外壳）
+- **Non-blocking firmware**: a `millis()`-driven state machine — no `delay()` anywhere, so the web server, sensors and LED animation stay responsive.
+- **Hardware-software co-design**: schematic → 2-layer PCB (DRC clean, 0 vias) → 3D-printed enclosure → firmware → tested prototype.
+- **Debug-driven development**: 29 documented failures, each written as symptom → isolation → root cause → fix → verification → lesson (see [DEBUG_LOG.md](DEBUG_LOG.md)).
+- **Data persistence**: night-waking events and sleep statistics stored in NVS with a ring buffer and debounce, surviving power loss.
 
-完整资料在 [`hardware/`](hardware/) 目录：
+## Features
 
-| 文件 | 说明 |
+- **Three light modes + standby**
+  - Sleep: warm-orange 4-second slow breathing, DFPlayer plays `0001.mp3`; auto-switches to night-watch after 5 minutes
+  - Wake: warm-white chasing highlight along the strip, plays `0002.mp3`
+  - Night: in night-watch mode, PIR detection triggers a soft-white 1.8-second breath for 5 seconds, then auto-off (20-second cooldown prevents re-triggering)
+  - Standby: strip off
+- **Scheduled switching**: DS3231 RTC keeps time; default 22:00 sleep / 07:00 wake, editable in the web console; `dayKey` prevents duplicate triggers on the same day
+- **Power-on self-test**: soft green breath once at boot; green twice if the Wi-Fi AP starts, red three times on failure (no harsh blinking)
+- **OLED display** (1.3" 128×64, SSD1315, U8g2): large time + seconds, date/weekday, time-of-day greeting, mode label and indicator bar, connection-count dot matrix
+- **Embedded web console** (dark card UI, no external dependencies, no CDN):
+  - Clock + date + greeting + one-click time sync
+  - Schedule setup (sleep/wake hour:minute)
+  - Sleep analysis: score ring, grade, three statistics (movement / waking / duration), hourly movement bar chart
+  - Tonight's waking log: hourly bar chart of the last 12 hours (crosses midnight automatically)
+  - Mode buttons: sleep / wake / night-watch / off
+- **Sleep score (0–100)**: `100 − movement penalty (3 per 10, cap 40) − waking penalty (5 each, cap 25) − duration-deviation penalty (5 per 30 min outside 420–480 min, cap 35)`; grades: ≥85 excellent / ≥70 good / ≥55 fair / otherwise poor (duration not penalized while a session is active)
+- **Power-loss-safe data**: waking log (ring buffer, max 60 entries, 30-second debounce) and sleep-session statistics stored in internal NVS flash, with reduced wear (60-second dirty-write flush)
+- **Optional light sensor** (current firmware uses the legacy wiring, LDR=GPIO5): night detection is `analogRead(LDR_PIN) < 1500`; GPIO5 belongs to ADC2 and is shared with Wi-Fi, so readings may fail or read constant 0 in AP mode — effectively relying on PIR. V1.1 PCB moves the sensor to GPIO1 (see *Firmware version note*).
+
+## Hardware design (PCB / schematic / enclosure)
+
+Full documentation in [`hardware/`](hardware/):
+
+| File | Description |
 | --- | --- |
-| [`hardware/README.md`](hardware/README.md) | 硬件总览、引脚映射、模块座说明、电源注意、已知勘误 |
-| [`hardware/schematic_P1.svg`](hardware/schematic_P1.svg) | 原理图（嘉立创 EDA Pro P1，11 个器件，V1.1） |
-| [`hardware/pcb_layout.svg`](hardware/pcb_layout.svg) / [`hardware/pcb_top.png`](hardware/pcb_top.png) | PCB 布局图 / 顶层预览（V1.1） |
-| [`hardware/assembly.png`](hardware/assembly.png) | 插装示意：9 个模块位、规格表与接线说明 |
-| [`hardware/PARTS_AND_PINS.md`](hardware/PARTS_AND_PINS.md) | 器件库身份、逐脚网络、布局坐标、丝印清单 |
-| [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md) | 设计需求、整机网表、迭代记录（V1.0 → V1.1） |
-| [`hardware/enclosure/`](hardware/enclosure/) | 3D 打印外壳 STL（上盖 + 底壳，含 3×18650 电池仓） |
+| [`hardware/README.md`](hardware/README.md) | Hardware overview, pin mapping, module sockets, power notes, known errata |
+| [`hardware/schematic_P1.svg`](hardware/schematic_P1.svg) | Schematic (JLC EDA Pro P1, 11 components, V1.1) |
+| [`hardware/pcb_layout.svg`](hardware/pcb_layout.svg) / [`hardware/pcb_top.png`](hardware/pcb_top.png) | PCB layout / top preview (V1.1) |
+| [`hardware/assembly.png`](hardware/assembly.png) | Assembly guide: 9 module sockets, spec table, wiring |
+| [`hardware/PARTS_AND_PINS.md`](hardware/PARTS_AND_PINS.md) | Component identities, per-pin nets, layout coordinates, silkscreen list |
+| [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md) | Design requirements, full netlist, iteration log (V1.0 → V1.1) |
+| [`hardware/enclosure/`](hardware/enclosure/) | 3D-printable enclosure STL (top + base, with 3×18650 battery bay) |
 
-- **模块插座底板**：ESP32-C3 Super Mini（2×8 排母座 J1）、DFPlayer Mini（两条 1×8 排母 J2/J3，列距 600mil）、
-  1.3 寸 I²C OLED（U2，4P）、DS3231 RTC（J4，1×6 纵放）、HC-SR501 PIR（J5，3P）、喇叭（J6，2P）、
-  WS2812B 灯带（D1，3P 排针）、5V 电源输入（J7，KF301-2P），光敏 GL5528 + 10K 贴片分压
-- 板框 **86.8 × 69.6 mm**，2 层板，双面 GND 铺铜，**63 段走线 / 0 过孔**，官方 DRC **0 违规**；板面无安装孔（外壳四角限位柱卡住）
-- 外壳：92 × 75 × 48 mm 两件套，PLA / 0.2 mm 层高 / 20% 填充，底部电池仓放 3 节 18650（约 76 × 51 × 19 mm），
-  上盖开 OLED / PIR / 光敏三窗，侧壁开 KF301 电源、USB、灯带出线槽
+- **Module-socket baseboard**: ESP32-C3 Super Mini (2×8 socket J1), DFPlayer Mini (two 1×8 sockets J2/J3, 600mil row spacing), 1.3" I²C OLED (U2, 4P), DS3231 RTC (J4, 1×6 vertical), HC-SR501 PIR (J5, 3P), speaker (J6, 2P), WS2812B strip (D1, 3P header), 5V input (J7, KF301-2P), GL5528 photoresistor + 10K divider
+- Board outline **86.8 × 69.6 mm**, 2 layers, double-sided GND pour, **63 track segments / 0 vias**, official DRC **0 violations**; no mounting holes (corner pillars of the enclosure hold the board)
+- Enclosure: 92 × 75 × 48 mm two-piece, PLA / 0.2 mm layer height / 20% infill, base bay holds 3× 18650 cells (~76 × 51 × 19 mm), top cover opens OLED / PIR / light-sensor windows, side slots for KF301 power, USB and strip wiring
 
-> ⚠️ **电源**：3 串 18650（满电 12.6V）**严禁直连 J7**！必须经 XL4015 等降压模块降到 5.0V，万用表确认后再接 J7。
-> ⚠️ **装配**：ESP32 Super Mini 的 USB 口朝板下边（丝印 `USB`）；DFPlayer 模块按 pin1 对 J2.1 插入（丝印 `DFPLAYER VCC 1`），
-> 其余逐脚丝印见 `hardware/README.md`。J3.2 勘误请见硬件文档（不影响使用）。
+> ⚠️ **Power**: 3-series 18650 (12.6V full) must **never** connect directly to J7! Step down to 5.0V via a buck converter such as XL4015, verify with a multimeter, then connect to J7.
+> ⚠️ **Assembly**: ESP32 Super Mini USB port faces the board's bottom edge (silkscreen `USB`); insert the DFPlayer with pin1 aligned to J2.1 (silkscreen `DFPLAYER VCC 1`); other pin mappings in `hardware/README.md`. See hardware docs for the J3.2 errata (does not affect use).
 
-## 引脚分配（固件 ↔ 硬件）
+## Pin assignment (firmware ↔ hardware)
 
-| 功能 | GPIO | Super Mini 物理脚 | 说明 |
+| Function | GPIO | Super Mini physical pin | Note |
 | --- | --- | --- | --- |
-| I²C SDA | **8** | pin 4 | OLED + DS3231 共用 |
-| I²C SCL | **7** | pin 3 | OLED + DS3231 共用 |
-| WS2812B DIN | **6** | pin 2 | 灯带 12 颗（当前固件不限流，注意亮白电流） |
-| PIR OUT | **4** | pin 13 | 上升沿计体动 / 起夜触发 |
-| 光敏 LUX | **5** | pin 1 | 旧版接线；ADC2 与 Wi-Fi 共用（V1.1 PCB 走 GPIO1 / pin 10） |
-| DFPlayer TX（UART1 TX） | **3** | pin 12 | → DFPlayer 2 脚 RX（网络 `MP3_TX`） |
-| DFPlayer RX（UART1 RX） | **10** | pin 6 | ← DFPlayer 3 脚 TX（网络 `MP3_RX`） |
-| 3V3 / 5V / GND | — | pin 14 / 16 / 15 | 3.3V 由 Super Mini 板载 LDO 产生 |
+| I²C SDA | **8** | pin 4 | Shared by OLED + DS3231 |
+| I²C SCL | **7** | pin 3 | Shared by OLED + DS3231 |
+| WS2812B DIN | **6** | pin 2 | 12 LEDs (no current limiting in current firmware — mind the full-white current) |
+| PIR OUT | **4** | pin 13 | Rising edge counts movement / night trigger |
+| Light sensor LUX | **5** | pin 1 | Legacy wiring; ADC2 shared with Wi-Fi (V1.1 PCB uses GPIO1 / pin 10) |
+| DFPlayer TX (UART1 TX) | **3** | pin 12 | → DFPlayer pin 2 RX (net `MP3_TX`) |
+| DFPlayer RX (UART1 RX) | **10** | pin 6 | ← DFPlayer pin 3 TX (net `MP3_RX`) |
+| 3V3 / 5V / GND | — | pin 14 / 16 / 15 | 3.3V from the Super Mini onboard LDO |
 
-- 显示驱动：SSD1315 128×64 I²C（`U8G2_SSD1315_128X64_NONAME_F_HW_I2C` 默认构造，`setup()` 中 `Wire.begin(8, 7)` 指定引脚）
-- 音频：兼容版 DFPlayer Mini，**无 ACK 模式**（`begin(serial, false, false)`），不依赖 `readFileCounts()`
-- 当前固件未使用 GPIO1：GPIO5 属 ADC2、与 Wi-Fi 冲突，V1.1 PCB 因此把光敏改到 GPIO1，详见文末说明
+- Display driver: SSD1315 128×64 I²C (`U8G2_SSD1315_128X64_NONAME_F_HW_I2C` default constructor, `Wire.begin(8, 7)` in `setup()`)
+- Audio: compatible DFPlayer Mini, **no-ACK mode** (`begin(serial, false, false)`), does not rely on `readFileCounts()`
+- GPIO1 is unused by the current firmware: GPIO5 is ADC2 and conflicts with Wi-Fi, so V1.1 PCB moves the sensor to GPIO1 (see note at the end)
 
-## 目录结构
+## Project structure
 
 ```
-├── platformio.ini          # PlatformIO 配置与依赖库
+├── platformio.ini          # PlatformIO config and dependencies
 ├── src/
-│   └── main.cpp            # 全部固件：网页、OLED、灯效、音频、RTC、PIR、睡眠评分
-├── hardware/               # 原理图、PCB、插装图、器件表、设计说明
-│   └── enclosure/          # 3D 打印外壳 STL
-├── include/  lib/  test/   # PlatformIO 预留目录
+│   └── main.cpp            # All firmware: web, OLED, LED effects, audio, RTC, PIR, sleep score
+├── hardware/               # Schematic, PCB, assembly, parts, design notes
+│   └── enclosure/          # 3D-printable enclosure STL
+├── include/  lib/  test/   # PlatformIO reserved directories
 ├── LICENSE                 # MIT
+├── README.md               # English (this file)
+├── README_CN.md            # Chinese version
+├── DEBUG_LOG.md            # 29-entry troubleshooting log
 └── README.md
 ```
 
-## 编译与烧录
+## Build and flash
 
-使用 [PlatformIO](https://platformio.org/)（VS Code 安装 PlatformIO IDE 插件后打开本目录）：
+Using [PlatformIO](https://platformio.org/) (install the PlatformIO IDE extension in VS Code, then open this folder):
 
 ```bash
-pio run -e esp32-c3-devkitm-1            # 编译
-pio run -e esp32-c3-devkitm-1 -t upload  # 烧录（按实际串口调整）
-pio device monitor                       # 串口监视器 115200
+pio run -e esp32-c3-devkitm-1            # build
+pio run -e esp32-c3-devkitm-1 -t upload  # flash (adjust port as needed)
+pio device monitor                       # serial monitor, 115200
 ```
 
-依赖库（已写入 `platformio.ini` 的 `lib_deps`）：
+Libraries (declared in `platformio.ini` `lib_deps`):
 
 - `adafruit/Adafruit GFX Library`
 - `adafruit/Adafruit SSD1306`
@@ -102,67 +108,67 @@ pio device monitor                       # 串口监视器 115200
 - `adafruit/RTClib`
 - `olikraus/U8g2`
 
-当前构建占用：Flash 约 65%，RAM 约 13%（`esp32-c3-devkitm-1`）。
+Current build usage: Flash ~65%, RAM ~13% (`esp32-c3-devkitm-1`).
 
-## 使用方法
+## Usage
 
-1. **准备 TF 卡**：格式化为 FAT16/FAT32，根目录放 `0001.mp3`（助眠曲）和 `0002.mp3`（唤醒曲），插入 DFPlayer Mini。
-2. **上电**：灯带柔绿呼吸自检；热点启动成功后再绿呼吸 2 次。ESP32 创建 Wi-Fi 热点 **`RestLight`**，密码 **`12345678`**。
-3. **连接并打开网页**：手机或电脑连接该热点，浏览器访问 **`http://192.168.4.1`**。
-4. **操作**：
-   - 点「助眠」→ 暖橙呼吸灯 + 播放 `0001.mp3`；5 分钟后自动转入守夜监控
-   - 点「唤醒」→ 暖白流光 + 播放 `0002.mp3`
-   - 点「起夜监控」→ 守夜待命，PIR 触发后柔白点亮 5 秒，并记录一次起夜
-   - 点「关闭」→ 回到待机
-   - 网页上可校对 RTC 时间、保存定时（默认 22:00 助眠 / 07:00 唤醒），并查看睡眠评分与本夜起夜柱状图
+1. **Prepare the TF card**: format as FAT16/FAT32, put `0001.mp3` (sleep track) and `0002.mp3` (wake track) in the root, insert into the DFPlayer Mini.
+2. **Power on**: soft green breathing self-test; two green breaths after the hotspot starts. ESP32 creates Wi-Fi hotspot **`RestLight`**, password **`12345678`**.
+3. **Connect and open the console**: connect your phone or PC to the hotspot, browse to **`http://192.168.4.1`**.
+4. **Operate**:
+   - Tap "Sleep" → warm-orange breathing + `0001.mp3`; auto-switches to night-watch after 5 minutes
+   - Tap "Wake" → warm-white chasing + `0002.mp3`
+   - Tap "Night watch" → standby; PIR triggers soft-white light for 5 seconds and logs one waking event
+   - Tap "Off" → standby
+   - In the console you can sync RTC time, save schedules (default 22:00 sleep / 07:00 wake), and view the sleep score and tonight's waking chart
 
-### HTTP 接口
+### HTTP endpoints
 
-| 路径 | 说明 |
+| Path | Description |
 | --- | --- |
-| `/` | 控制台网页 |
-| `/sleep` `/wake` `/night` `/off` | 切换模式（返回 `OK`） |
-| `/status` | 状态 JSON（mode/clients/cmd/time/date/greet/lux/定时；1.5 s 轮询） |
-| `/history` | 最近 12 小时起夜记录 JSON（`scope=0` 表示 RTC 未校时、不过滤） |
-| `/clearlog` | 清空起夜记录 |
-| `/sleepstats` | 睡眠评分、等级、体动/起夜/时长、24 小时体动分布 |
-| `/clearsleep` | 清空睡眠会话数据（同时清起夜记录） |
-| `/settime?y=&mo=&d=&h=&mi=&s=` | 校准 RTC 时间（`y<2024` 等非法值返回 `BADTIME`） |
-| `/setsched?sh=&sm=&wh=&wm=` | 设置定时助眠/唤醒时间（`OK` / `BADTIME`） |
+| `/` | Console web page |
+| `/sleep` `/wake` `/night` `/off` | Switch mode (returns `OK`) |
+| `/status` | Status JSON (mode/clients/cmd/time/date/greet/lux/schedule; 1.5 s polling) |
+| `/history` | Last-12-hour waking log JSON (`scope=0` means RTC unsynced, no filtering) |
+| `/clearlog` | Clear waking log |
+| `/sleepstats` | Sleep score, grade, movement/waking/duration, 24-hour movement distribution |
+| `/clearsleep` | Clear sleep-session data (also clears waking log) |
+| `/settime?y=&mo=&d=&h=&mi=&s=` | Sync RTC time (invalid values such as `y<2024` return `BADTIME`) |
+| `/setsched?sh=&sm=&wh=&wm=` | Set sleep/wake schedule (`OK` / `BADTIME`) |
 
-## 可调参数（`src/main.cpp` 顶部）
+## Tunable parameters (top of `src/main.cpp`)
 
-| 宏 / 常量 | 默认值 | 作用 |
+| Macro / constant | Default | Purpose |
 | --- | --- | --- |
-| `ssid` / `password` | `"RestLight"` / `"12345678"` | SoftAP 热点名与密码 |
-| `LED_COUNT` | `12` | WS2812B 灯珠数量 |
-| `LDR_PIN` | `5` | 光敏 ADC 引脚（旧版接线；V1.1 PCB 为 GPIO1） |
-| 光敏阈值（代码内） | `1500` | `lightVal < 1500` 判为天黑 |
-| `autoSleepH/M`、`autoWakeH/M` | 22:00 / 07:00 | 定时自动切换默认值（网页可改） |
-| `SLEEP_TO_NIGHT_MS` | 5 分钟 | 助眠自动转守夜（按歌曲长度可调） |
-| `NIGHT_LIGHT_MS` | 5000 | 起夜柔白点亮时长 |
-| `NIGHT_COOLDOWN_MS` | 20000 | 熄灭后冷却，防站在原地反复触发 |
-| `NIGHT_REC_GAP_MS` | 30000 | 起夜记录去抖 |
-| `LED_FRAME_MS` | 30 | 灯效刷新间隔（非阻塞 millis 驱动） |
+| `ssid` / `password` | `"RestLight"` / `"12345678"` | SoftAP hotspot name and password |
+| `LED_COUNT` | `12` | Number of WS2812B LEDs |
+| `LDR_PIN` | `5` | Light-sensor ADC pin (legacy wiring; V1.1 PCB uses GPIO1) |
+| Light threshold (in code) | `1500` | `lightVal < 1500` means dark |
+| `autoSleepH/M`, `autoWakeH/M` | 22:00 / 07:00 | Default scheduled switching (editable in console) |
+| `SLEEP_TO_NIGHT_MS` | 5 min | Sleep → night-watch auto-switch (adjust to track length) |
+| `NIGHT_LIGHT_MS` | 5000 | Night-light duration |
+| `NIGHT_COOLDOWN_MS` | 20000 | Cooldown after off, prevents standing still re-triggers |
+| `NIGHT_REC_GAP_MS` | 30000 | Waking-log debounce |
+| `LED_FRAME_MS` | 30 | LED refresh interval (non-blocking, `millis()`-driven) |
 
-## 说明与已知问题
+## Notes and known issues
 
-- 本项目是 Wi-Fi SoftAP + WebServer 方案，**不使用蓝牙**。
-- DFPlayer 为兼容版时不存在 ACK 应答，固件按无 ACK 方式工作，状态以屏幕 `CMD:` / 网页显示与实际声音为准。
-- 硬件 V1.1 的丝印版本文字、J3.2 接地勘误、外壳开窗估算位置、未随仓库导出 Gerber 等，详见 [`hardware/README.md`](hardware/README.md) 与 [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md)。
+- This project uses Wi-Fi SoftAP + WebServer, **not Bluetooth**.
+- Compatible DFPlayer modules have no ACK response; the firmware runs in no-ACK mode — trust the screen `CMD:` / web display and actual sound for status.
+- V1.1 hardware silkscreen version text, J3.2 ground errata, estimated enclosure window positions, and Gerber files not exported with the repo — see [`hardware/README.md`](hardware/README.md) and [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md).
 
-## 固件版本说明（与 V1.1 PCB 的差异）
+## Firmware version note (differences from V1.1 PCB)
 
-当前仓库的 `src/main.cpp` 是**在旧版接线（光敏 → GPIO5）上验证稳定**的版本，与 `hardware/` 中 V1.1 PCB 存在两处差异：
+The current `src/main.cpp` is the version **verified stable on the legacy wiring (light sensor → GPIO5)**. It differs from the V1.1 PCB in `hardware/` in two places:
 
-| 项目 | 当前 `src/main.cpp` | V1.1 PCB / 原理图 |
+| Item | Current `src/main.cpp` | V1.1 PCB / schematic |
 | --- | --- | --- |
-| 光敏引脚 | `LDR_PIN 5`（GPIO5） | `LUX` 接 GPIO1（J1.10） |
-| 灯带限流 | 不限流（满亮） | 5V 走线仅 20 mil，建议 `strip.setBrightness(128)` 限流 |
+| Light-sensor pin | `LDR_PIN 5` (GPIO5) | `LUX` on GPIO1 (J1.10) |
+| LED current limiting | None (full brightness) | 5V trace is only 20 mil; `strip.setBrightness(128)` recommended |
 
-- **照 `hardware/` 打样 V1.1 PCB**：请把 `LDR_PIN` 改为 `1`（否则读的是未接的 GPIO5），灯带建议按需加 `strip.setBrightness(128)`。
-- **旧版接线（光敏在 GPIO5）**：当前固件可直接使用。
+- **If you fabricate the V1.1 PCB from `hardware/`**: change `LDR_PIN` to `1` (otherwise you read the unconnected GPIO5), and consider adding `strip.setBrightness(128)`.
+- **Legacy wiring (sensor on GPIO5)**: the current firmware works as-is.
 
-## 许可证
+## License
 
 [MIT License](LICENSE) © 2026 Gong-As
