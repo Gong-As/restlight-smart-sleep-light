@@ -1,6 +1,6 @@
 # RestLight — Smart Sleep Companion
 
-> An ESP32-C3-based bedside smart sleep lamp with a non-blocking state machine, local web control, sensor logging and a rule-based sleep score. Full hardware (schematic, PCB, 3D enclosure) and a 29-entry debugging log included.
+> An ESP32-C3-based bedside smart sleep lamp with a non-blocking state machine, local web control, sensor logging and a rule-based sleep score. Full hardware (schematic, PCB, 3D enclosure) and a 31-entry debugging log included.
 
 [中文文档](README_CN.md) · [Hardware docs](hardware/README.md) · [Troubleshooting log](DEBUG_LOG.md)
 
@@ -33,7 +33,7 @@
   - Mode buttons: sleep / wake / night-watch / off
 - **Sleep score (0–100)**: `100 − movement penalty (3 per 10, cap 40) − waking penalty (5 each, cap 25) − duration-deviation penalty (5 per 30 min outside 420–480 min, cap 35)`; grades: ≥85 excellent / ≥70 good / ≥55 fair / otherwise poor (duration not penalized while a session is active)
 - **Power-loss-safe data**: waking log (ring buffer, max 60 entries, 30-second debounce) and sleep-session statistics stored in internal NVS flash, with reduced wear (60-second dirty-write flush)
-- **Optional light sensor** (current firmware uses the legacy wiring, LDR=GPIO5): night detection is `analogRead(LDR_PIN) < 1500`; GPIO5 belongs to ADC2 and is shared with Wi-Fi, so readings may fail or read constant 0 in AP mode — effectively relying on PIR. V1.1 PCB moves the sensor to GPIO1 (see *Firmware version note*).
+- **Photoresistor reserved, not enabled (V1.0)**: the board routes the divider to GPIO1 (ADC1), but V1.0 firmware still reads `LDR_PIN = 5`; GPIO5 is ADC2 and exclusive with Wi-Fi, so AP-mode reads stay at 0 and night detection effectively runs on PIR alone (lux = 0 on the web page is expected, not a fault)
 
 ## Hardware design (PCB / schematic / enclosure)
 
@@ -42,11 +42,11 @@ Full documentation in [`hardware/`](hardware/):
 | File | Description |
 | --- | --- |
 | [`hardware/README.md`](hardware/README.md) | Hardware overview, pin mapping, module sockets, power notes, known errata |
-| [`hardware/schematic_P1.svg`](hardware/schematic_P1.svg) | Schematic (JLC EDA Pro P1, 11 components, V1.1) |
-| [`hardware/pcb_layout.svg`](hardware/pcb_layout.svg) / [`hardware/pcb_top.png`](hardware/pcb_top.png) | PCB layout / top preview (V1.1) |
+| [`hardware/schematic_P1.svg`](hardware/schematic_P1.svg) | Schematic (JLC EDA Pro P1, 11 components, V1.0) |
+| [`hardware/pcb_layout.svg`](hardware/pcb_layout.svg) / [`hardware/pcb_top.png`](hardware/pcb_top.png) | PCB layout / top preview (V1.0) |
 | [`hardware/assembly.png`](hardware/assembly.png) | Assembly guide: 9 module sockets, spec table, wiring |
 | [`hardware/PARTS_AND_PINS.md`](hardware/PARTS_AND_PINS.md) | Component identities, per-pin nets, layout coordinates, silkscreen list |
-| [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md) | Design requirements, full netlist, iteration log (V1.0 → V1.1) |
+| [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md) | Design requirements, full netlist, iteration log |
 | [`hardware/enclosure/`](hardware/enclosure/) | 3D-printable enclosure STL (top + base, with 3×18650 battery bay) |
 
 - **Module-socket baseboard**: ESP32-C3 Super Mini (2×8 socket J1), DFPlayer Mini (two 1×8 sockets J2/J3, 600mil row spacing), 1.3" I²C OLED (U2, 4P), DS3231 RTC (J4, 1×6 vertical), HC-SR501 PIR (J5, 3P), speaker (J6, 2P), WS2812B strip (D1, 3P header), 5V input (J7, KF301-2P), GL5528 photoresistor + 10K divider
@@ -64,14 +64,14 @@ Full documentation in [`hardware/`](hardware/):
 | I²C SCL | **7** | pin 3 | Shared by OLED + DS3231 |
 | WS2812B DIN | **6** | pin 2 | 12 LEDs (no current limiting in current firmware — mind the full-white current) |
 | PIR OUT | **4** | pin 13 | Rising edge counts movement / night trigger |
-| Light sensor LUX | **5** | pin 1 | Legacy wiring; ADC2 shared with Wi-Fi (V1.1 PCB uses GPIO1 / pin 10) |
+| Light sensor (unused) | **5** | pin 1 | V1.0 firmware `LDR_PIN=5`, ADC2 shared with Wi-Fi, always reads 0; on-board GPIO1 / pin 10 reserved for a future upgrade |
 | DFPlayer TX (UART1 TX) | **3** | pin 12 | → DFPlayer pin 2 RX (net `MP3_TX`) |
 | DFPlayer RX (UART1 RX) | **10** | pin 6 | ← DFPlayer pin 3 TX (net `MP3_RX`) |
 | 3V3 / 5V / GND | — | pin 14 / 16 / 15 | 3.3V from the Super Mini onboard LDO |
 
 - Display driver: SSD1315 128×64 I²C (`U8G2_SSD1315_128X64_NONAME_F_HW_I2C` default constructor, `Wire.begin(8, 7)` in `setup()`)
 - Audio: compatible DFPlayer Mini, **no-ACK mode** (`begin(serial, false, false)`), does not rely on `readFileCounts()`
-- GPIO1 is unused by the current firmware: GPIO5 is ADC2 and conflicts with Wi-Fi, so V1.1 PCB moves the sensor to GPIO1 (see note at the end)
+- GPIO1 is unused by V1.0 firmware: the board routes the photoresistor divider to GPIO1 (ADC1_CH1) as a reserved upgrade, while firmware reads GPIO5 (ADC2) and conflicts with Wi-Fi, so lux stays 0 and night detection relies on PIR
 
 ## Project structure
 
@@ -84,9 +84,9 @@ Full documentation in [`hardware/`](hardware/):
 ├── include/  lib/  test/   # PlatformIO reserved directories
 ├── LICENSE                 # MIT
 ├── README.md               # English (this file)
+├── README.md               # English (this file)
 ├── README_CN.md            # Chinese version
-├── DEBUG_LOG.md            # 29-entry troubleshooting log
-└── README.md
+└── DEBUG_LOG.md            # 31-entry troubleshooting log
 ```
 
 ## Build and flash
@@ -142,7 +142,7 @@ Current build usage: Flash ~65%, RAM ~13% (`esp32-c3-devkitm-1`).
 | --- | --- | --- |
 | `ssid` / `password` | `"RestLight"` / `"12345678"` | SoftAP hotspot name and password |
 | `LED_COUNT` | `12` | Number of WS2812B LEDs |
-| `LDR_PIN` | `5` | Light-sensor ADC pin (legacy wiring; V1.1 PCB uses GPIO1) |
+| `LDR_PIN` | `5` | V1.0 light-sensor ADC pin (ADC2, conflicts with Wi-Fi, not actually enabled) |
 | Light threshold (in code) | `1500` | `lightVal < 1500` means dark |
 | `autoSleepH/M`, `autoWakeH/M` | 22:00 / 07:00 | Default scheduled switching (editable in console) |
 | `SLEEP_TO_NIGHT_MS` | 5 min | Sleep → night-watch auto-switch (adjust to track length) |
@@ -155,19 +155,25 @@ Current build usage: Flash ~65%, RAM ~13% (`esp32-c3-devkitm-1`).
 
 - This project uses Wi-Fi SoftAP + WebServer, **not Bluetooth**.
 - Compatible DFPlayer modules have no ACK response; the firmware runs in no-ACK mode — trust the screen `CMD:` / web display and actual sound for status.
-- V1.1 hardware silkscreen version text, J3.2 ground errata, estimated enclosure window positions, and Gerber files not exported with the repo — see [`hardware/README.md`](hardware/README.md) and [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md).
+- Board silk reads `RESTLIGHT V1.0`; J3.2 ground errata, J5 PIR order differing from common HC-SR501 modules, estimated enclosure window positions, and Gerber files not exported with the repo — see [`hardware/README.md`](hardware/README.md) and [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md).
 
-## Firmware version note (differences from V1.1 PCB)
+## Field troubleshooting quick reference (V1.0)
 
-The current `src/main.cpp` is the version **verified stable on the legacy wiring (light sensor → GPIO5)**. It differs from the V1.1 PCB in `hardware/` in two places:
+Issues hit on the assembled board — check these before digging into the 31-entry [DEBUG_LOG.md](DEBUG_LOG.md).
 
-| Item | Current `src/main.cpp` | V1.1 PCB / schematic |
+| Symptom | Check first | Fix |
 | --- | --- | --- |
-| Light-sensor pin | `LDR_PIN 5` (GPIO5) | `LUX` on GPIO1 (J1.10) |
-| LED current limiting | None (full brightness) | 5V trace is only 20 mil; `strip.setBrightness(128)` recommended |
+| **PIR insensitive / waking count never increases** | Pin order mismatch | Common HC-SR501 silk is `VCC / OUT / GND` (left +, middle out, right -), while on-board J5 is `3V3 / GND / OUT` — middle and right are swapped. Plug with crossed Dupont wires: module VCC → J5.1 (3V3, or 5V for better sensitivity), module OUT → J5.3 (GPIO4), module GND → J5.2 (GND) |
+| **PIR still sluggish after rewiring** | Supply and potentiometer | HC-SR501 is rated 4.5–20V; 3.3V makes it dull — feed VCC from 5V with common ground. Turn the delay pot fully counter-clockwise (~5 s) and allow 30–60 s warm-up. Move laterally across the dome; software also enforces a 20 s cooldown and 30 s debounce |
+| **OLED black / strip flashes once at power-on / hotspot `RestLight` missing** | 3V3 dragged down | Power off, **unplug the DS3231 RTC** and power on again (a reversed RTC drags 3V3 and I²C dead — the most frequent failure). Then verify OLED socket U2 `GND / 3V3 / SCL / SDA` against the module silk, and measure 3V3 ≈ 3.3 V |
+| **XL4015 shows 4.8 V while flashing over USB** | USB 5 V back-feed | With the battery switch off, USB 5 V back-feeds the XL4015 output through the board's 5 V bus. The regulator is not running — harmless |
+| **Board misbehaves after flashing** | Two 5 V sources fighting | Never run USB and the battery switch at the same time. Flash with USB only and switch off; before battery use, **unplug USB first, then turn on the switch**. Set XL4015 to a measured 5.0 V (never above 5.2 V) |
+| **Web lux reading always 0, night trigger relies only on PIR** | By design in V1.0 | `LDR_PIN=5` is ADC2, exclusive with Wi-Fi, so AP-mode reads return 0; PIR drives the night trigger. Not a hardware fault |
+| **ESP32 resets after long full-white strip animations** | 5 V current limit | V1.0 has no brightness cap; 12 WS2812B at full white draw ~720 mA over a 20 mil 5 V trace. Avoid sustained full white or power the strip separately with common ground |
 
-- **If you fabricate the V1.1 PCB from `hardware/`**: change `LDR_PIN` to `1` (otherwise you read the unconnected GPIO5), and consider adding `strip.setBrightness(128)`.
-- **Legacy wiring (sensor on GPIO5)**: the current firmware works as-is.
+## Version note
+
+Both the firmware and hardware delivered here are **V1.0** (board silk `RESTLIGHT V1.0`). The photoresistor divider is wired to GPIO1 (ADC1_CH1) as a reserved upgrade path, but V1.0 firmware does not use it — it still reads `LDR_PIN=5`, so night detection is driven by PIR; the strip also runs uncapped. Enabling the light sensor or adding brightness limiting belongs to a future upgrade, not the V1.0 deliverable.
 
 ## License
 

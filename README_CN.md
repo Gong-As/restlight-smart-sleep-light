@@ -26,7 +26,7 @@
 - **睡眠评分（0–100）**：`100 − 体动扣分（每 10 次扣 3，上限 40）− 起夜扣分（每次 5，上限 25）− 时长偏差扣分（理想 420–480 分钟，每偏差 30 分钟扣 5，上限 35）`；
   等级：≥85 优秀 / ≥70 良好 / ≥55 一般 / 其余较差（会话进行中不扣时长分）
 - **数据掉电不丢**：起夜记录（环形缓冲最多 60 条，30 秒去抖防重复）与睡眠会话统计存于 NVS 内部闪存，减少擦写（60 秒脏写落盘）
-- **光敏可选（当前固件按旧版接线，LDR=GPIO5）**：起夜判断为 `analogRead(LDR_PIN) < 1500`；GPIO5 属 ADC2、与 Wi-Fi 共用，AP 模式下读数可能失败/恒 0，等效于主要靠 PIR 触发。V1.1 PCB 的光敏已改到 GPIO1，见文末「固件版本说明」
+- **光敏接口预留（V1.0 固件未启用）**：板上分压已布到 GPIO1（ADC1），但 V1.0 固件仍按 `LDR_PIN = 5` 读取；GPIO5 属 ADC2、与 Wi-Fi 互斥，AP 模式下读数恒为 0，起夜判断实际只靠 PIR 触发（网页光照值显示 0 属正常，不是故障）
 
 ## 硬件设计（PCB / 原理图 / 外壳）
 
@@ -35,11 +35,11 @@
 | 文件 | 说明 |
 | --- | --- |
 | [`hardware/README.md`](hardware/README.md) | 硬件总览、引脚映射、模块座说明、电源注意、已知勘误 |
-| [`hardware/schematic_P1.svg`](hardware/schematic_P1.svg) | 原理图（嘉立创 EDA Pro P1，11 个器件，V1.1） |
-| [`hardware/pcb_layout.svg`](hardware/pcb_layout.svg) / [`hardware/pcb_top.png`](hardware/pcb_top.png) | PCB 布局图 / 顶层预览（V1.1） |
+| [`hardware/schematic_P1.svg`](hardware/schematic_P1.svg) | 原理图（嘉立创 EDA Pro P1，11 个器件，V1.0） |
+| [`hardware/pcb_layout.svg`](hardware/pcb_layout.svg) / [`hardware/pcb_top.png`](hardware/pcb_top.png) | PCB 布局图 / 顶层预览（V1.0） |
 | [`hardware/assembly.png`](hardware/assembly.png) | 插装示意：9 个模块位、规格表与接线说明 |
 | [`hardware/PARTS_AND_PINS.md`](hardware/PARTS_AND_PINS.md) | 器件库身份、逐脚网络、布局坐标、丝印清单 |
-| [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md) | 设计需求、整机网表、迭代记录（V1.0 → V1.1） |
+| [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md) | 设计需求、整机网表、迭代记录 |
 | [`hardware/enclosure/`](hardware/enclosure/) | 3D 打印外壳 STL（上盖 + 底壳，含 3×18650 电池仓） |
 
 - **模块插座底板**：ESP32-C3 Super Mini（2×8 排母座 J1）、DFPlayer Mini（两条 1×8 排母 J2/J3，列距 600mil）、
@@ -61,14 +61,14 @@
 | I²C SCL | **7** | pin 3 | OLED + DS3231 共用 |
 | WS2812B DIN | **6** | pin 2 | 灯带 12 颗（当前固件不限流，注意亮白电流） |
 | PIR OUT | **4** | pin 13 | 上升沿计体动 / 起夜触发 |
-| 光敏 LUX | **5** | pin 1 | 旧版接线；ADC2 与 Wi-Fi 共用（V1.1 PCB 走 GPIO1 / pin 10） |
+| 光敏（未启用） | **5** | pin 1 | V1.0 固件 `LDR_PIN=5`，ADC2 与 Wi-Fi 互斥，读数恒 0；板上 GPIO1 / pin 10 为后续升级预留 |
 | DFPlayer TX（UART1 TX） | **3** | pin 12 | → DFPlayer 2 脚 RX（网络 `MP3_TX`） |
 | DFPlayer RX（UART1 RX） | **10** | pin 6 | ← DFPlayer 3 脚 TX（网络 `MP3_RX`） |
 | 3V3 / 5V / GND | — | pin 14 / 16 / 15 | 3.3V 由 Super Mini 板载 LDO 产生 |
 
 - 显示驱动：SSD1315 128×64 I²C（`U8G2_SSD1315_128X64_NONAME_F_HW_I2C` 默认构造，`setup()` 中 `Wire.begin(8, 7)` 指定引脚）
 - 音频：兼容版 DFPlayer Mini，**无 ACK 模式**（`begin(serial, false, false)`），不依赖 `readFileCounts()`
-- 当前固件未使用 GPIO1：GPIO5 属 ADC2、与 Wi-Fi 冲突，V1.1 PCB 因此把光敏改到 GPIO1，详见文末说明
+- 当前固件未使用 GPIO1：板上光敏分压接到 GPIO1（ADC1_CH1）作为后续升级预留；V1.0 固件仍读 GPIO5（ADC2），与 Wi-Fi 冲突，因此光照值恒 0、起夜实际只靠 PIR
 
 ## 目录结构
 
@@ -80,7 +80,9 @@
 │   └── enclosure/          # 3D 打印外壳 STL
 ├── include/  lib/  test/   # PlatformIO 预留目录
 ├── LICENSE                 # MIT
-└── README.md
+├── README.md               # English
+├── README_CN.md            # 中文（本文件）
+└── DEBUG_LOG.md            # 31 条排障工程日志
 ```
 
 ## 编译与烧录
@@ -136,7 +138,7 @@ pio device monitor                       # 串口监视器 115200
 | --- | --- | --- |
 | `ssid` / `password` | `"RestLight"` / `"12345678"` | SoftAP 热点名与密码 |
 | `LED_COUNT` | `12` | WS2812B 灯珠数量 |
-| `LDR_PIN` | `5` | 光敏 ADC 引脚（旧版接线；V1.1 PCB 为 GPIO1） |
+| `LDR_PIN` | `5` | V1.0 固件光敏引脚（ADC2，与 Wi-Fi 互斥，未实际启用） |
 | 光敏阈值（代码内） | `1500` | `lightVal < 1500` 判为天黑 |
 | `autoSleepH/M`、`autoWakeH/M` | 22:00 / 07:00 | 定时自动切换默认值（网页可改） |
 | `SLEEP_TO_NIGHT_MS` | 5 分钟 | 助眠自动转守夜（按歌曲长度可调） |
@@ -149,19 +151,25 @@ pio device monitor                       # 串口监视器 115200
 
 - 本项目是 Wi-Fi SoftAP + WebServer 方案，**不使用蓝牙**。
 - DFPlayer 为兼容版时不存在 ACK 应答，固件按无 ACK 方式工作，状态以屏幕 `CMD:` / 网页显示与实际声音为准。
-- 硬件 V1.1 的丝印版本文字、J3.2 接地勘误、外壳开窗估算位置、未随仓库导出 Gerber 等，详见 [`hardware/README.md`](hardware/README.md) 与 [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md)。
+- 板面丝印 `RESTLIGHT V1.0`；J3.2 接地勘误、J5 的 PIR 引脚顺序与常见 HC-SR501 不一致、外壳开窗估算位置、未随仓库导出 Gerber 等，详见 [`hardware/README.md`](hardware/README.md) 与 [`hardware/DESIGN_BRIEF.md`](hardware/DESIGN_BRIEF.md)。
 
-## 固件版本说明（与 V1.1 PCB 的差异）
+## 实板排障速查（V1.0）
 
-当前仓库的 `src/main.cpp` 是**在旧版接线（光敏 → GPIO5）上验证稳定**的版本，与 `hardware/` 中 V1.1 PCB 存在两处差异：
+以下是打样装配后实际踩过的坑，比翻 31 条历史日志更快定位问题（完整记录见 [`DEBUG_LOG.md`](DEBUG_LOG.md)）。
 
-| 项目 | 当前 `src/main.cpp` | V1.1 PCB / 原理图 |
+| 现象 | 先查什么 | 处理 |
 | --- | --- | --- |
-| 光敏引脚 | `LDR_PIN 5`（GPIO5） | `LUX` 接 GPIO1（J1.10） |
-| 灯带限流 | 不限流（满亮） | 5V 走线仅 20 mil，建议 `strip.setBrightness(128)` 限流 |
+| **PIR 不灵敏、起夜次数不涨** | 三脚顺序接反 | HC-SR501 常见丝印是 `VCC / OUT / GND`（左正、中输出、右负），而板上 J5 是 `3V3 / GND / OUT`，中间和右边正好相反。直插会把 OUT 拉到地。用杜邦线交叉：模块 VCC→J5.1（3V3，或更稳直接飞到 5V）、模块 OUT→J5.3（GPIO4）、模块 GND→J5.2（GND） |
+| **PIR 接对了还是不灵** | 模块供电与延时电位器 | HC-SR501 标称 4.5–20V，板给 3.3V 会迟钝，VCC 飞到 5V 并共地；右侧延时电位器逆时针拧到底（约 5 秒），否则触发一次锁定几十秒；上电预热 30–60 秒；横向从探头前走过最灵；软件另有 20 秒冷却 + 30 秒去抖，属防重复计数 |
+| **OLED 不亮 / 灯带上电只闪一下 / 搜不到 `RestLight` 热点** | 3V3 被拉死 | 先断电**拔掉 DS3231 RTC 模块**再上电试（RTC 插反会把 3V3 与 I²C 拉死，这是历史高发故障）；再核对 OLED 座 U2 的 `GND / 3V3 / SCL / SDA` 与模块丝印；有万用表量 3V3 对 GND 是否约 3.3V |
+| **烧录时 XL4015 显示 4.8V** | USB 5V 倒灌 | 开关关闭时 USB 5V 经板子 5V 母线倒灌到 XL4015 输出端，模块未工作，属正常现象，不影响烧录 |
+| **烧完上电异常 / 反复复位** | 两个 5V 电源打架 | 烧录只插 USB、电池开关关；用电池前**先拔 USB 再开开关**，绝不让 USB 与 XL4015 同时给板子供电；XL4015 输出用万用表调到实测 5.0V（不要超过 5.2V） |
+| **网页光照值一直为 0、起夜只靠 PIR** | V1.0 设计如此 | `LDR_PIN=5` 属 ADC2，与 Wi-Fi 互斥，AP 模式下读数恒 0，起夜判断实际由 PIR 决定；这不是硬件故障 |
+| **灯带长时间全白后 ESP32 复位** | 5V 电流不足 | V1.0 固件未做亮度限制，12 颗 WS2812B 全白约 720mA，板上 5V 走线仅 20mil。避免长时间满亮，或给灯带单独 5V 供电并共地 |
 
-- **照 `hardware/` 打样 V1.1 PCB**：请把 `LDR_PIN` 改为 `1`（否则读的是未接的 GPIO5），灯带建议按需加 `strip.setBrightness(128)`。
-- **旧版接线（光敏在 GPIO5）**：当前固件可直接使用。
+## 版本说明
+
+当前固件与硬件均为 **V1.0**（板面丝印 `RESTLIGHT V1.0`）：光敏分压已布到 GPIO1（ADC1_CH1）作为后续升级预留，但 V1.0 固件未启用它，仍按 `LDR_PIN=5` 读取，起夜检测主要由 PIR 承担；灯带也不做亮度限制。把光敏真正用起来、给灯带加限流属于后续升级，不在 V1.0 交付范围内。
 
 ## 许可证
 

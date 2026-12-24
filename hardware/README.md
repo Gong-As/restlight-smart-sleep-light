@@ -1,9 +1,9 @@
-# restlight-smart-sleep-light 硬件设计（V1.1）
+# restlight-smart-sleep-light 硬件设计（V1.0）
 
-> ⚠️ **固件版本提示**：仓库当前 `src/main.cpp` 为旧版接线验证版（`LDR_PIN=5`、灯带未限流、U8g2 默认构造）。V1.1 PCB 的光敏接 **GPIO1（J1.10）**；照本 PCB 打样时请把 `LDR_PIN` 改为 `1`，并按需给灯带加 `strip.setBrightness(128)` 限流。详见根目录 README「固件版本说明」。
+> **固件版本说明**：仓库 `src/main.cpp` 与本硬件同为 **V1.0 交付版**（已实板验证稳定）。光敏分压接到 GPIO1（J1.10）作为后续升级预留，V1.0 固件未启用，仍读取 `LDR_PIN=5`（ADC2 与 Wi-Fi 互斥，读数恒 0），起夜触发实际由 PIR 承担；灯带也不做亮度限制。详见根目录 README「版本说明」与「实板排障速查」。
 
 基于 [src/main.cpp](../src/main.cpp) 引脚定义设计的 **模块插座底板**（不焊裸芯片，全部现成模块用 2.54mm 排母/排针插接），
-使用嘉立创 EDA Pro 绘制。V1.1 是适配 **ESP32-C3 Super Mini** 的最终版（V1.0 按 DevKitM-1 2×15 画的那版已作废）。
+使用嘉立创 EDA Pro 绘制。当前 V1.0 是适配 **ESP32-C3 Super Mini** 的定稿（早期按 DevKitM-1 2×15 画的草稿已作废）。
 
 ## 设计概览
 
@@ -14,24 +14,24 @@
 | 音频 | **DFPlayer Mini** 模块座 J2 + J3（两条 1×8 排母，列距 600mil）；喇叭 2P 排针 J6（无极性） |
 | 时钟 | **DS3231 RTC** 模块 1×6 插座 J4（纵放）：`32K/SQW/SCL/SDA/3V3/GND`，前两脚悬空 |
 | 人体感应 | **HC-SR501 PIR** 1×3 排针 J5：`3V3 / GND / OUT` |
-| 光照 | **GL5528 光敏电阻 R1**（直插）+ **10K 贴片 R2**（0805）分压 → `LUX` → GPIO1 |
+| 光照（预留） | **GL5528 光敏电阻 R1**（直插）+ **10K 贴片 R2**（0805）分压 → `LUX` → GPIO1；V1.0 固件未启用 |
 | 灯带 | 3P 排针 D1：`5V / DIN / GND`，接 3 线 WS2812B 灯带（固件 `LED_COUNT = 12`） |
 | 电源输入 | **KF301-2P 螺钉端子 J7**（焊盘间距 5.0mm，`5V IN` / `GND`）；外部 5V 适配器，或 3 串 18650 经 XL4015 降到 5V 后接入 |
 | PCB | **86.8 × 69.6 mm**（3419 × 2741 mil），2 层，双面 GND 铺铜，无安装孔（靠外壳四角限位柱卡住） |
 | 开源许可 | MIT |
 
-> 设计版本 V1.1；板面丝印文字仍为 `RESTLIGHT V1.0`（沿用 V1.0 的丝印，不代表电路版本）。
+> 设计版本 V1.0，与板面丝印 `RESTLIGHT V1.0` 一致。
 
 ## 引脚映射（固件 ↔ 硬件）
 
-`src/main.cpp` 中所有 GPIO 与原理图网络、PCB 焊盘逐脚核对一致。ESP32-C3 Super Mini 的 16 个物理脚定义见下表。
+除光敏外，`src/main.cpp` 中所有 GPIO 与原理图网络、PCB 焊盘逐脚核对一致；光敏为预留接口，见下表与 R1/R2 说明。ESP32-C3 Super Mini 的 16 个物理脚定义见下表。
 
 | 功能 | 固件宏 / GPIO | J1 物理脚 | 网络名 | 板上去向 |
 | --- | --- | --- | --- | --- |
 | OLED + RTC 的 I²C 数据 | `I2C_SDA` / **GPIO8** | pin 4 | `SDA` | U2.4（OLED SDA）+ J4.4（RTC SDA） |
 | OLED + RTC 的 I²C 时钟 | `I2C_SCL` / **GPIO7** | pin 3 | `SCL` | U2.3（OLED SCL）+ J4.3（RTC SCL） |
 | WS2812B 灯带数据 | `LED_PIN` / **GPIO6** | pin 2 | `LED_DIN` | D1.2（DIN） |
-| 光敏分压中点 | `LDR_PIN` / **GPIO1**（ADC1_CH1） | pin 10 | `LUX` | R1.2 / R2.1 |
+| 光敏分压中点（预留） | 板上 **GPIO1**（ADC1_CH1）；V1.0 固件 `LDR_PIN=5` 未启用 | pin 10 | `LUX` | R1.2 / R2.1 |
 | DFPlayer RX（ESP 发送） | `MP3_UART_TX` / **GPIO3** | pin 12 | `MP3_TX` | J2.2（模块 2 脚 RX） |
 | DFPlayer TX（ESP 接收） | `MP3_UART_RX` / **GPIO10** | pin 6 | `MP3_RX` | J2.3（模块 3 脚 TX） |
 | PIR 输出 | `PIR_PIN` / **GPIO4** | pin 13 | `PIR_OUT` | J5.3（OUT） |
@@ -39,8 +39,8 @@
 | 5V 电源 | — | pin 16 | `+5V` | J7.1 / D1.1 |
 | 地 | — | pin 15 | `GND` | J7.2 / J2.7 / J3.2 / U2.1 / J4.6 / J5.2 / R2.2 / D1.3 |
 
-- 悬空未用：J1 pin 1（GPIO5）、pin 5（GPIO9）、pin 7（GPIO20）、pin 8（GPIO21）、pin 9（GPIO0）、pin 11（GPIO2）。
-- **为什么光敏接 GPIO1 不接 GPIO5**：ESP32-C3 的 ADC2 只有 GPIO5 一个通道且与 Wi-Fi 共用；本项目全程 SoftAP，GPIO5 读数会失败恒为 0 → 永远判成"天黑"。GPIO1 属 ADC1，不与 Wi-Fi 冲突；ADC 分压在暗时拉低节点，也不选 strapping 脚 GPIO2。
+- 未接器件：J1 pin 1（GPIO5，V1.0 固件 `LDR_PIN=5` 在读它，ADC2 与 Wi-Fi 冲突）、pin 5（GPIO9）、pin 7（GPIO20）、pin 8（GPIO21）、pin 9（GPIO0）、pin 11（GPIO2）。
+- **光敏预留 GPIO1 的原因**：ESP32-C3 的 ADC2 只有 GPIO5 一个通道且与 Wi-Fi 共用；本项目全程 SoftAP，GPIO5 读数恒为 0。板上故把分压接到 GPIO1（ADC1_CH1，也不选 strapping 脚 GPIO2）留给后续升级。但 V1.0 交付固件为回退后的稳定版，仍按 `LDR_PIN=5` 读取，因此光照值恒 0、起夜判断实际只靠 PIR；启用光敏属于后续升级，不在 V1.0 范围。
 - **为什么 DFPlayer 用 GPIO3/GPIO10**：接 UART1（`HardwareSerial(1)`），避开 UART0 的 GPIO20/21（被板载 USB 串口占用，会乱码并干扰下载）。
 
 ## 各模块座与器件说明
@@ -70,7 +70,7 @@
 | J3.2 | `GND` | **15 USB-**（误接，见下方勘误） | 见"已知勘误" |
 | J3.3…J3.8 | — | 14 USB+ / 13 ADKEY2 / 12 ADKEY1 / 11 IO2 / 10 GND / 9 IO1 | 全部悬空，勿外接（尤其 ADKEY1 碰 GND 会触发上电自动播放） |
 
-> ### ⚠ 已知勘误（V1.1 实板）
+> ### ⚠ 已知勘误（V1.0 实板）
 > 下排 J3 的引脚顺序是 J3.1…J3.8 ↔ 模块 16…9 脚，所以模块 **10 脚 GND 实际落在 J3.7**，而板上把 `GND` 接到了 **J3.2（模块 15 脚 USB-）**。
 > 实板仍可正常工作：① 模块 7 脚 GND 已由 J2.7 可靠接地；② USB- 接地只影响不用的 USB 功能。
 > 如需严格修正：J3.7 飞线到 GND；下一版把 GND 从 J3.2 移到 J3.7。
@@ -102,7 +102,7 @@
 ### J5 — HC-SR501 PIR 座（1×3 排针）
 
 - 焊盘 (3500, 1550) `+3V3`、 (3600, 1550) `GND`、 (3700, 1550) `PIR_OUT` → J1.13。
-- 对应模块丝印 `VCC / GND / OUT`（顺序一致）。上电后 HC-SR501 需约 30–60 秒稳定；板上座旁未印引脚名丝印。
+- ⚠ **与常见 HC-SR501 顺序不一致**：常见模块丝印为 `VCC / OUT / GND`（左正、中输出、右负），而板上 J5 是 `3V3 / GND / OUT`，中间与右边正好反了。直插会把 OUT 拉到地，导致 PIR 不灵敏/起夜不计数。请用杜邦线交叉：模块 VCC→J5.1（3V3，也可直接飞 5V 提高灵敏度）、模块 OUT→J5.3（GPIO4）、模块 GND→J5.2（GND），共地不变。上电后 HC-SR501 需约 30–60 秒稳定，延时电位器逆时针拧到底；板上座旁未印引脚名丝印。
 
 ### J6 — 喇叭座（1×2 排针）
 
@@ -119,16 +119,16 @@
 
 ### R1 / R2 — 光敏分压
 
-- 分压链：`+3V3 → R1（GL5528 光敏，直插）→ LUX（GPIO1）→ R2（10K，0805 贴片）→ GND`。
+- 分压链（预留）：`+3V3 → R1（GL5528 光敏，直插）→ LUX（GPIO1）→ R2（10K，0805 贴片）→ GND`。
 - R1 焊盘 (800, 400)：1 脚(733) `+3V3`、2 脚(867) `LUX`；R2 焊盘 (1300, 400)：1 脚(1261) `LUX`、2 脚(1339) `GND`。
-- 越暗 → 光敏阻值越大 → 中点电压越低 → `analogRead` 越小；阈值 `LUX_NIGHT_TH = 1500`。
-- 光敏为可选件：**未焊光敏时保持 `LDR_DEMO_BYPASS 1`**（只靠 PIR 触发），焊好后再改 `0`。R1 为裸元件直焊，不用排母。
+- 越暗 → 光敏阻值越大 → 中点电压越低 → `analogRead` 越小。
+- **V1.0 固件未启用光敏**：`LDR_PIN=5` 与 Wi-Fi 的 ADC2 冲突，读数恒 0，起夜判断实际只靠 PIR；R1/R2 可在后续升级启用 GPIO1 时使用。R1 为裸元件直焊，不用排母。
 
 ## 电源说明（重要）
 
 - 板上**没有 LDO、没有降压模块**：唯一电源入口是 J7 的 `+5V / GND`，5V 直接送到 ESP32 的 5V 脚（板载 LDO 产生 3V3）、灯带 D1.1，以及 3V3 网络（经 Super Mini 的 3V3 输出脚回到各模块）。
 - **严禁把 3 串 18650（标称 11.1V，满电 12.6V）直接接 J7！** 必须先经 XL4015 降压模块调到 **5.0V**，万用表确认输出 5V 后再接 J7；建议 5V/2A 及以上供电。
-- 灯带满载风险：12 颗 WS2812B 全白约 60mA/颗 → 峰值约 720mA，且 D1 的 +5V 与 ESP32 共网，板上 +5V 走线宽 20mil。固件已在 `setup()` 里 `strip.setBrightness(128)`，峰值压到约 360mA（床头够用）；若要全亮度，请给灯带单独 5V 供电并共地。
+- 灯带满载风险：12 颗 WS2812B 全白约 60mA/颗 → 峰值约 720mA，且 D1 的 +5V 与 ESP32 共网，板上 +5V 走线宽 20mil。**V1.0 固件未做亮度限制**，长时间满亮可能拉低 5V 导致 ESP32 复位；避免持续全白，或给灯带单独 5V 供电并共地。
 - 各模块供电：OLED / RTC / PIR / DFPlayer 全部 `+3V3`；灯带 `+5V`；ESP32 `5V`。
 
 ## 外壳（3D 打印，`hardware/enclosure/`）
@@ -149,15 +149,15 @@
 
 - **原理图 P1**：11 个器件、12 个网络（`+5V +3V3 GND SCL SDA LED_DIN MP3_TX MP3_RX SPK1 SPK2 PIR_OUT LUX`）；官方 `sch drc` 通过，0 违规。
 - **PCB**：官方 `pcb drc` **passed，0 违规**；2 层板，自动布线 63 段走线、0 过孔；双面 GND 铺铜；11 个器件外框 0 重叠。
-- **固件对表**：GPIO 3/4/6/7/8/10/1 与 `src/main.cpp` 宏定义逐一一致；GPIO5 悬空符合设计（ADC2 冲突）。
-- 已按本版打样（2026-12-18 记录"板已在制"），固件在本版硬件上已跑通网页、OLED、DFPlayer、PIR、灯带。
+- **固件对表（V1.0 交付版）**：`I2C_SDA 8 / I2C_SCL 7 / LED_PIN 6 / MP3_UART_RX 10 / MP3_UART_TX 3 / PIR_PIN 4 / LDR_PIN 5` 与 `src/main.cpp` 一致；板上 GPIO1 为光敏预留、未启用。
+- 已按本版打样装配，固件在本版硬件上已跑通网页、OLED、DFPlayer、PIR、灯带；PIR 按上方交叉接法用杜邦线连接。
 
 ## 设计文件
 
 | 文件 | 说明 |
 | --- | --- |
-| [`schematic_P1.svg`](schematic_P1.svg) | 原理图（P1，11 器件，V1.1） |
-| [`pcb_layout.svg`](pcb_layout.svg) / [`pcb_top.png`](pcb_top.png) | PCB 布局图 / 顶层预览（V1.1） |
+| [`schematic_P1.svg`](schematic_P1.svg) | 原理图（P1，11 器件，V1.0） |
+| [`pcb_layout.svg`](pcb_layout.svg) / [`pcb_top.png`](pcb_top.png) | PCB 布局图 / 顶层预览（V1.0） |
 | [`assembly.png`](assembly.png) | 插装示意：9 个模块位 + 规格表（含"USB 看丝印""5V 电源 3 不要"提示） |
 | [`PARTS_AND_PINS.md`](PARTS_AND_PINS.md) | 器件库身份、逐脚网络、布局坐标、丝印清单 |
 | [`DESIGN_BRIEF.md`](DESIGN_BRIEF.md) | 设计需求、网表、原理图分块、迭代记录 |
@@ -165,6 +165,10 @@
 
 EDA 工程在嘉立创 EDA Pro 中，工程名 `RestLight`（GitHub 仓库名 `restlight-smart-sleep-light`）。
 固件内热点名 / 网页标题仍是 `RestLight`，未随仓库名改名。
+
+## 实板排障速查
+
+PIR 三脚接反、RTC 插反拉死 3V3、烧录时 USB 与电池不可同时开、XL4015 显示 4.8V 倒灌、光照恒 0 等实板问题的处理表，见根目录 [`README_CN.md`](../README_CN.md)「实板排障速查」与 [`DEBUG_LOG.md`](../DEBUG_LOG.md)。
 
 ## 开源许可
 

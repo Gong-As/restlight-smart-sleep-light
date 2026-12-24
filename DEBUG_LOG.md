@@ -1,10 +1,10 @@
-# RestLight — Debugging Log (29 Issues)
+# RestLight — Debugging Log (31 Issues)
 
 > Project: ESP32-C3-based smart sleep lamp (final-year project).
 > Stack: PlatformIO + Arduino framework | Hardware: ESP32-C3 module-socket board + WS2812B + DFPlayer Mini + SSD1315 OLED + DS3231 + PIR + photoresistor.
 > This is an engineering log, not a result report — a field manual for my future self.
 
-[中文原文](README_CN.md)
+[中文说明与实板排障速查](README_CN.md)
 
 ## 0. How to read this document
 
@@ -33,14 +33,15 @@ When you hit a problem, find the **symptom** in section 3 first. Don't read top 
 | GPIO7 | J1-3 | U2-3 (OLED SCL), J4-3 (RTC SCL) | I²C clock |
 | GPIO8 | J1-4 | U2-4 (OLED SDA), J4-4 (RTC SDA) | I²C data; onboard blue LED blinks with data |
 | GPIO10 | J1-6 | J2-3 (DFPlayer TX) | Module sends, MCU receives |
-| GPIO1 | J1-10 | R1/R2 divider midpoint | ADC1_CH1, no conflict with WiFi |
+| GPIO5 | J1-1 | Nothing soldered (V1.0 firmware `LDR_PIN=5`) | ADC2, exclusive with WiFi — reads constant 0, photoresistor not enabled in V1.0 |
+| GPIO1 | J1-10 | R1/R2 divider midpoint (reserved) | ADC1_CH1, no WiFi conflict; reserved for a future upgrade, unused by V1.0 firmware |
 | GPIO3 | J1-12 | J2-2 (DFPlayer RX) | MCU sends, module receives |
 | GPIO4 | J1-13 | J5-3 (PIR OUT) | Rising edge counts movement |
 | 3V3 | J1-14 | U2-2, J4-5, J5-1, J2-1 | Module power |
 | GND | J1-15 | All GND (incl. J7-2) | Common ground |
 | 5V | J1-16 | D1-1 (strip VDD), J7-1 | Battery enters via XL4015 at J7 |
 
-> **Historical trap**: the photoresistor was originally on GPIO5 (J3-10), but GPIO5 is the only ADC2 channel on ESP32-C3 and is mutually exclusive with WiFi. J3-10 is now floating with no trace — this is intentional, not a missing connection.
+> **V1.0 firmware note**: the delivered V1.0 firmware is the verified-stable rollback — `LDR_PIN=5`, no `strip.setBrightness()` cap, default U8g2 HW I2C constructor with `Wire.begin(8,7)` in `setup()`. Because GPIO5 is the only ADC2 channel on ESP32-C3 and is mutually exclusive with WiFi, `analogRead(LDR_PIN)` always returns 0 in AP mode; night detection therefore runs on PIR alone. The board routes the divider to GPIO1 (J1-10, ADC1_CH1) as a reserved upgrade path, not used by V1.0.
 
 ### 1.2 Network and endpoints
 - Hotspot: `RestLight` / password `12345678` / gateway `http://192.168.4.1`
@@ -52,7 +53,7 @@ When you hit a problem, find the **symptom** in section 3 first. Don't read top 
 ### 1.3 Build
 - Flash 65.4% (856 KB / 1280 KB), RAM 12.7% (41 KB / 320 KB).
 
-## 2. Timeline: six stages
+## 2. Timeline: seven stages
 
 | Stage | Theme | Entry state | Exit state |
 | --- | --- | --- | --- |
@@ -62,6 +63,7 @@ When you hit a problem, find the **symptom** in section 3 first. Don't read top 
 | IV | Does it make sound? | Lights change, no audio | Each mode plays the right track |
 | V | Can it compute? | Only on/off, no data | Waking log, sleep score, charts |
 | VI | Can it be a physical product? | Breadboard mess | Schematic + PCB fab files |
+| VII | Can the assembled board be trusted? | PIR dead, whole board dead after flash | Crossed Dupont wiring, verified stable V1.0 firmware |
 
 ## 3. Issue archive
 
@@ -174,7 +176,8 @@ When you hit a problem, find the **symptom** in section 3 first. Don't read top 
 - Isolation: checked ESP32-C3 ADC structure — ADC1 covers GPIO0–GPIO4, ADC2 has only GPIO5, and ADC2 is shared with WiFi. Official docs state ADC2 reads may fail once WiFi starts. This project runs an AP hotspot throughout, so `analogRead(GPIO5)` always returns 0.
 - Root cause: ADC2 and WiFi are hardware-exclusive. Not broken hardware, not bad code — wrong channel.
 - Fix: moved sensor from GPIO5 to GPIO1 (ADC1_CH1, J1-10). Why not GPIO0/GPIO2: GPIO2 is a strapping pin, and the divider pulls it low in darkness, which can drag the chip into download mode; GPIO1 has no such risk.
-- Verification: readings change with occlusion; `LUX_NIGHT_TH=1500` dark detection works.
+- Verification (at the time): readings changed with occlusion; `LUX_NIGHT_TH=1500` dark detection worked.
+- **V1.0 delivery note**: for stability the delivered firmware rolled back to `LDR_PIN=5` and dropped `LUX_NIGHT_TH` / `LDR_DEMO_BYPASS`; the photoresistor is not enabled in V1.0, and night detection relies on PIR.
 - Lesson: before choosing an ADC pin, check whether it's ADC1 or ADC2. On ESP32, "can read analog" and "can read analog while WiFi is on" are two different things. Put this on every ESP32 project checklist.
 
 **P14 — Waking log: how to produce data without adding hardware**
@@ -261,6 +264,7 @@ When you hit a problem, find the **symptom** in section 3 first. Don't read top 
   - PCB: `pcb rip-up --net LUX` → `import-changes` → `doc reload` → `pcb autoroute --net LUX` → `pour-rebuild` → DRC passed: true; connectivity J1:10→R1:2 PASS (1227 mil, 2 segments, 0 vias)
 - Verification: pins consistent in all three places; firmware builds; PCB DRC 0 violations.
 - Lesson: changing one hardware wire means three synchronized copies — firmware, schematic, PCB. Miss one and the returned board is scrap. Always do a "three-way pin check" afterward.
+- **V1.0 delivery note**: the GPIO1 LUX route remains on the board as a reserved upgrade; V1.0 firmware did not adopt it.
 
 **P26 — Chart "appears" to overflow on narrow screens**
 - Symptom: screenshot shows the chart's right side cut off.
@@ -286,11 +290,11 @@ When you hit a problem, find the **symptom** in section 3 first. Don't read top 
 - Background: after the Super Mini socket fix, before ordering, checked each module against the user's list — DS3231 has 6 pins, strip has 3 wires, speaker 2, PIR 3, plus 2 power wires for XL4015.
 - Symptom: read out every socket's pad nets and checked one by one — 6 mismatches: (1) RTC position had only 4 holes, 6-pin module won't fit; (2) RTC order was 3V3/GND/SDA/SCL while the module is 32K/SQW/SCL/SDA/VCC/GND — even SDA and SCL were swapped; (3) OLED position put 3V3/GND first, common modules have GND first — reversed insertion burns the display; (4) DFPlayer two rows 18.03 mm apart center-to-center while the module is only 20 mm wide — headers hit the module body, can't seat fully; (5) strip position used 1.5 mm-pitch SMD LED pads — a 3-wire strip can't be soldered; (6) no 5V input on the board — XL4015's two wires have nowhere to go.
 - Root cause: sockets are the "external contract" but were laid out for "routing convenience". Once pin order is fixed on the board, modules must follow the board's order — but module order is set by the manufacturer and won't accommodate your board. All four modules hit, so this wasn't a slip — a process step was missing: no "module pinout table" was written down before drawing.
-- Fix: (1) RTC → 1×6 socket in order 32K/SQW/SCL/SDA/3V3/GND, first two NC; (2) OLED → GND/3V3/SCL/SDA; (3) DFPlayer → J2/J3 two 1×8 headers, 600 mil spacing (15.24 mm), left row pins 1-8, right row 9-16; (4) strip → 3P header labeled 5V/DIN/GND; (5) added J7 KF301-2P screw terminal for XL4015 5V and GND; (6) PIR order happened to match the board (3V3/GND/OUT) — left it, just added silkscreen.
+- Fix: (1) RTC → 1×6 socket in order 32K/SQW/SCL/SDA/3V3/GND, first two NC; (2) OLED → GND/3V3/SCL/SDA; (3) DFPlayer → J2/J3 two 1×8 headers, 600 mil spacing (15.24 mm), left row pins 1-8, right row 9-16; (4) strip → 3P header labeled 5V/DIN/GND; (5) added J7 KF301-2P screw terminal for XL4015 5V and GND; (6) PIR socket was laid out as `3V3/GND/OUT`, which does **not** match the common HC-SR501 `VCC/OUT/GND` — left as-is on V1.0 and solved with crossed Dupont wires (P30).
 - Verification: schematic DRC passed, 0 findings, 12 nets; PCB re-autorouted routability 1.000, 63 segments, 0 vias; PCB DRC passed, 0 violations; 19 silkscreen pin labels, silk-over-pad = 0; all 9 module sockets inside the board outline.
 - Lesson: before drawing the board, transcribe every module's pin order into a table and check pin by pin, then place pads. Those 20 minutes save one board fab — and missing any one of these 6 issues means the returned board is "won't fit" or "burns on insert".
 
-## 4. Ten iron rules (distilled from the 29 issues)
+## 4. Twelve iron rules (distilled from the 31 issues)
 
 1. Align before diagnose — when physical wiring and code disagree, every diagnosis is garbage (P04).
 2. Return value ≠ hardware state — a library saying "success" doesn't mean the device is online; scan the address (P03).
@@ -302,6 +306,8 @@ When you hit a problem, find the **symptom** in section 3 first. Don't read top 
 8. Empty data must not display as "best" — default to "unknown" (P17).
 9. One dataset, one write entry point — multiple writers will eventually disagree (P18).
 10. One wire change means three copies — firmware, schematic, PCB (P25).
+11. Net names are not a pinout — verify the module's physical left/middle/right silk (P30).
+12. Whole-board failure after a flash is not proof of a code regression — reproduce before blaming the diff (P31).
 
 ## 5. Current status and TODO
 
@@ -312,13 +318,14 @@ When you hit a problem, find the **symptom** in section 3 first. Don't read top 
 - Waking log in NVS with 60-entry ring buffer.
 - Sleep score (movement/waking/duration) + native SVG charts.
 - Schematic DRC 0 violations; PCB DRC passed — 11 components / 12 nets / 63 traces.
+- V1.0 delivered firmware verified stable on the assembled board (hotspot, web, OLED, DFPlayer, PIR, strip); photoresistor reserved, not enabled.
 
 ### 5.2 TODO (by priority)
 | # | Item | Why |
 | --- | --- | --- |
-| 1 | Order the PCB (Gerber not yet exported) | Only blocker: export Gerber then fab 5 boards |
+| 1 | Export Gerber for a future re-fab | Prototype already ordered and assembled; Gerber not committed to the repo |
 | 2 | Add silkscreen orientation marks (done, see P27) | 2×8 socket is fully symmetric; reversed insertion pours 5V into IO |
-| 3 | Set `LDR_DEMO_BYPASS` to 0 after soldering the sensor | Currently in demo mode, ignores light (P13) |
+| 3 | Enable the photoresistor (future upgrade, not V1.0) | V1.0 reads `LDR_PIN=5` (ADC2); enable GPIO1 + consider `strip.setBrightness(128)` (P13/P25) |
 | 4 | Wire the BUSY pin to a free GPIO | Replace the 5-min timer with a "playback finished" event (P19) |
 | 5 | Battery-level detection (divider into ADC1) | Defense runs on battery — need to see when it's low |
 
@@ -336,12 +343,30 @@ When you hit a problem, find the **symptom** in section 3 first. Don't read top 
 | Display library | U8g2 + SSD1315 driver | `Adafruit_SSD1306` | Driver chip mismatch (P03) |
 | Audio control | Serial `play(n)` definite commands | ADKEY toggle | Toggle + state guessing always fails (P11) |
 | Audio supply | 3.3V | 5V + level shifter | Compatible-module level mismatch, lowering supply simplest (P10) |
-| Sensor channel | GPIO1 (ADC1_CH1) | GPIO5 (ADC2) | ADC2 exclusive with WiFi (P13) |
+| Sensor channel (V1.0) | GPIO5 `LDR_PIN=5`, unused/unreliable; GPIO1 reserved on board | Adopt GPIO1 in V1.0 firmware | ADC2 exclusive with WiFi; V1.0 relies on PIR, GPIO1 kept for upgrade (P13/P25) |
 | Chart implementation | Hand-drawn native SVG | Chart.js CDN | Device has no internet, can't depend on CDN |
 | Sleep data source | PIR movement | MAX30102 HR/SpO2 | Needs skin contact, unrealistic at bedside |
 | Sleep→night switch | 5-min timer | Read playback-end event | Compatible module no ACK, BUSY floating (P19) |
 | Control channel | Web page | Physical buttons | Clean pins taken by MP3 serial (P12) |
 | Board form | Module-socket board | Full SMD integrated | Hand-solderable, swappable modules, presentable at defense |
+
+## Stage VII — assembled board reality
+
+**P30 — PIR socket order drawn backwards vs. common HC-SR501**
+- Symptom: PIR felt dead — waving in front of the sensor produced no night light and no increment in the waking count.
+- Isolation: read back J5 pad nets (`3V3 / GND / OUT`) and compared with the physical module silk (`VCC / OUT / GND`): middle and right were swapped. Straight insertion tied module OUT to GND.
+- Root cause: the board socket was drawn from net names without checking the module's left/middle/right silk order (same process gap as P29).
+- Fix: no PCB re-spin, no code change — crossed Dupont wires: module VCC → J5.1 (3V3, or 5V for better sensitivity), module OUT → J5.3 (GPIO4), module GND → J5.2 (GND). Also turned the delay pot fully counter-clockwise, allowed 30–60 s warm-up, and fed VCC from 5 V (HC-SR501 is rated 4.5–20 V, dull on 3.3 V).
+- Verification: night trigger and waking log count work normally.
+- Lesson: net names alone are not a pinout — transcribe the physical module's left-to-right silk and check it against the board pads before fab. A three-wire sensor reversed in the middle is a silent failure, not a sensitivity problem.
+
+**P31 — Whole board dead after flashing "latest" firmware, recovered on V1.0 rollback**
+- Symptom: right after flashing the newer firmware, OLED black, strip flashed once at power-on, and the `RestLight` hotspot / web console could not be reached.
+- Isolation: power sequence verified (USB unplugged before battery switch on), XL4015 output measured 5.0 V, PlatformIO reported no upload error. Code diff was only three items (`LDR_PIN 1→5`, removing `strip.setBrightness(128)`, U8g2 default constructor); inspecting U8g2 + ESP32 `Wire.cpp` showed the repeated `Wire.begin(8,7)` returns early when the bus is already initialized, so none of the three can stall the AP or the whole board.
+- Root cause: not reproducible from code — most likely a transient power/I²C fault (a reversed RTC had previously dragged 3V3 and I²C dead), cleared by the power cycle and module reseating that happened during reflashing.
+- Fix: power off → reseat RTC and OLED modules → power on; keep the battery switch off while flashing over USB, never run both 5 V sources together.
+- Verification: V1.0 firmware verified stable on the assembled board.
+- Lesson: do not pin a whole-board failure on the last diff just because it happened right after; reproduce it first, and keep a known-good firmware with a power-off/reseat checklist (see `README_CN.md` field troubleshooting).
 
 ---
 
